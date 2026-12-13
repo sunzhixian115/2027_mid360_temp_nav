@@ -7,6 +7,7 @@
 
 #include "ament_index_cpp/get_package_share_directory.hpp"
 #include "nav2_core/exceptions.hpp"
+#include "nav2_costmap_2d/cost_values.hpp"
 #include "nav2_util/node_utils.hpp"
 #include "tf2/utils.h"
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
@@ -19,6 +20,9 @@ namespace
 
 constexpr uint32_t kWeightsMagic = 0x524C5733u;  // "RLW3"
 constexpr size_t kObsDim = 46;
+constexpr size_t kObsDimCostmap = 146;
+constexpr float kCostmapModelMax = 2.5f;
+constexpr double kHalfFootprint = 0.30;
 constexpr size_t kObsDimDiff = 45;  // must match obs_utils_diff.OBS_DIM
 constexpr float kLookaheadScale = 3.20f;
 constexpr float kLimitDistScale = 3.50f;
@@ -164,13 +168,14 @@ void RlPursuitController::configure(
   nav2_util::declare_parameter_if_not_declared(
     node, plugin_name_ + ".drive_mode", rclcpp::ParameterValue(std::string("omni")));
   node->get_parameter(plugin_name_ + ".drive_mode", drive_mode_);
-  if (drive_mode_ != "omni" && drive_mode_ != "diff") {
+  if (drive_mode_ != "omni" && drive_mode_ != "diff" && drive_mode_ != "omni_costmap") {
     throw nav2_core::PlannerException(
-      "RlPursuitController: drive_mode must be \"omni\" or \"diff\", got: " + drive_mode_);
+      "RlPursuitController: drive_mode must be omni, omni_costmap, or diff, got: " + drive_mode_);
   }
 
   const std::string default_bin_name =
-    (drive_mode_ == "diff") ? "diff_v1_2mps_smooth.bin" : "omni_v4_2p5mps_smooth.bin";
+    drive_mode_ == "omni_costmap" ? "omni_lesson5_final_review.bin" :
+    (drive_mode_ == "diff" ? "diff_v1_2mps_smooth.bin" : "omni_v4_2p5mps_smooth.bin");
   std::string pkg_share;
   std::string default_weights;
   try {
@@ -259,7 +264,12 @@ void RlPursuitController::configure(
   node->get_parameter(plugin_name_ + ".w_model_max", w_model_max_);
   speed_limit_cap_ = v_model_max_;
 
-  const uint32_t expected_dim = static_cast<uint32_t>(drive_mode_ == "diff" ? kObsDimDiff : kObsDim);
+  const bool costmap_policy = drive_mode_ == "omni_costmap";
+  if (costmap_policy && std::abs(v_model_max_ - kCostmapModelMax) > 1e-6) {
+    throw nav2_core::PlannerException("RlPursuitController: omni_costmap requires v_model_max=2.5");
+  }
+  const uint32_t expected_dim = costmap_policy ? kObsDimCostmap :
+    (drive_mode_ == "diff" ? kObsDimDiff : kObsDim);
   if (!policy_.loadBinary(weights_path_, expected_dim)) {
     throw nav2_core::PlannerException(
       "RlPursuitController: failed to load " + drive_mode_ + " weights (expected obs dim " +
@@ -289,6 +299,12 @@ void RlPursuitController::cleanup()
 
 void RlPursuitController::activate()
 {
+  if (drive_mode_ == "omni_costmap") {
+    has_prev_pose_ = false;
+    vel_world_filt_ = vel_prev_world_ = act_prev1_world_ = act_prev2_world_ = Vec2{};
+    motion_history_.fill(MotionSample{});
+    yaw_rate_filt_ = 0.;
+  }
   RCLCPP_INFO(logger_, "Activating RlPursuitController");
   local_path_pub_->on_activate();
   auto node = node_.lock();
@@ -400,6 +416,12 @@ void RlPursuitController::setPlan(const nav_msgs::msg::Path & path)
     }
   }
 
+  if (plan_frame_ != new_frame && drive_mode_ == "omni_costmap") {
+    has_prev_pose_ = false;
+    vel_world_filt_ = vel_prev_world_ = act_prev1_world_ = act_prev2_world_ = Vec2{};
+    motion_history_.fill(MotionSample{});
+    yaw_rate_filt_ = 0.;
+  }
   plan_frame_ = new_frame;
   resamplePath(raw, 0.05f);
   hint_idx_ = -1;  // Plan meaningfully changed -> re-localize closest segment cleanly
@@ -603,6 +625,70 @@ bool RlPursuitController::transformPoseToFrame(
   }
 }
 
+void RlPursuitController::recordMotion(const Vec2 & command)
+{
+  std::rotate(motion_history_.begin(), motion_history_.begin() + 1, motion_history_.end());
+  motion_history_.back() = MotionSample{vel_world_filt_, command};
+}
+
+void RlPursuitController::appendCostmapFeatures(
+  std::vector<float> & obs, const geometry_msgs::msg::PoseStamped & robot_in_plan,
+  const Vec2 & position, float progress, float path_heading)
+{
+  geometry_msgs::msg::PoseStamped robot_in_costmap;
+  if (!transformPoseToFrame(costmap_ros_->getGlobalFrameID(), robot_in_plan, robot_in_costmap)) {
+    throw nav2_core::PlannerException("RlPursuitController: failed to transform costmap samples");
+  }
+  const double frame_yaw = tf2::getYaw(robot_in_costmap.pose.orientation) -
+    tf2::getYaw(robot_in_plan.pose.orientation);
+  const double cos_frame = std::cos(frame_yaw);
+  const double sin_frame = std::sin(frame_yaw);
+  auto * costmap = costmap_ros_->getCostmap();
+  std::lock_guard<nav2_costmap_2d::Costmap2D::mutex_t> costmap_lock(*costmap->getMutex());
+  const double resolution = costmap->getResolution();
+  const double origin_x = costmap->getOriginX();
+  const double origin_y = costmap->getOriginY();
+  const int width = static_cast<int>(costmap->getSizeInCellsX());
+  const int height = static_cast<int>(costmap->getSizeInCellsY());
+  auto append_footprint = [&](const Vec2 & center) {
+    const double dx = center.x - position.x;
+    const double dy = center.y - position.y;
+    const double x = robot_in_costmap.pose.position.x + cos_frame * dx - sin_frame * dy;
+    const double y = robot_in_costmap.pose.position.y + sin_frame * dx + cos_frame * dy;
+    const int left = static_cast<int>(std::floor((x - kHalfFootprint - origin_x) / resolution));
+    const int right = static_cast<int>(std::floor((x + kHalfFootprint - origin_x) / resolution));
+    const int bottom = static_cast<int>(std::floor((y - kHalfFootprint - origin_y) / resolution));
+    const int top = static_cast<int>(std::floor((y + kHalfFootprint - origin_y) / resolution));
+    constexpr int occupied = nav2_costmap_2d::LETHAL_OBSTACLE;
+    int total = 0;
+    int peak = 0;
+    for (int row = bottom; row <= top; ++row) {
+      for (int col = left; col <= right; ++col) {
+        const int cost = row < 0 || col < 0 || row >= height || col >= width ? occupied :
+          std::min(occupied, static_cast<int>(costmap->getCost(col, row)));
+        total += cost;
+        peak = std::max(peak, cost);
+      }
+    }
+    obs.push_back(static_cast<float>(total) / (occupied * (right - left + 1) * (top - bottom + 1)));
+    obs.push_back(static_cast<float>(peak) / occupied);
+  };
+
+  // Match env_local_costmap.py: center, then eight path-frame directions at each radius,
+  // followed by six path samples. Each square supplies mean and peak cost.
+  append_footprint(position);
+  constexpr float kEighthTurn = 0.7853981633974483f;
+  for (float radius : {0.15f, 0.60f, 1.20f}) {
+    for (int direction = 0; direction < 8; ++direction) {
+      const auto offset = tangentToWorld(radius, 0.f, path_heading + direction * kEighthTurn);
+      append_footprint(Vec2{position.x + offset.x, position.y + offset.y});
+    }
+  }
+  for (float distance : {0.60f, 1.20f, 1.80f, 2.40f, 3.00f, 3.60f}) {
+    append_footprint(interpPath(progress + distance));
+  }
+}
+
 geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
   const geometry_msgs::msg::PoseStamped & pose,
   const geometry_msgs::msg::Twist & /*velocity*/,
@@ -650,7 +736,7 @@ geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
       const float raw_vb = cy * raw_vx + sy * raw_vy;
       v_body_filt_ = a * raw_vb + (1.0f - a) * v_body_filt_;
       w_body_filt_ = static_cast<float>(yaw_rate_filt_);
-    } else if (dt >= 0.5) {
+    } else if (dt >= 0.5 || dt < 0.) {
       aligning_goal_yaw_ = false;
       v_body_filt_ = 0.0f;
       w_body_filt_ = 0.0f;
@@ -662,6 +748,7 @@ geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
       vel_prev_world_ = Vec2{0.0f, 0.0f};
       act_prev1_world_ = Vec2{0.0f, 0.0f};
       act_prev2_world_ = Vec2{0.0f, 0.0f};
+      motion_history_.fill(MotionSample{});
       yaw_rate_filt_ = 0.0;
     }
   }
@@ -669,6 +756,10 @@ geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
   prev_yaw_ = robot_yaw;
   prev_stamp_ = cur_stamp;
   has_prev_pose_ = true;
+  const bool costmap_policy = drive_mode_ == "omni_costmap";
+  if (costmap_policy) {
+    recordMotion(act_prev1_world_);
+  }
 
   // 3. Project onto path
   float proj_s = 0.0f;
@@ -760,9 +851,9 @@ geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
     return computeDiffCommand(cmd_vel, pos_map, robot_yaw, proj_s, total_s, rem_dist, psi, proj_pt);
   }
 
-  // 4. Construct exact 46-dim observation vector (matching obs_utils.py)
+  // 4. Build the common path features, then append the selected model's inputs.
   std::vector<float> obs;
-  obs.reserve(kObsDim);
+  obs.reserve(costmap_policy ? kObsDimCostmap : kObsDim);
 
   std::array<float, 12> dy_look{};
   for (size_t k = 0; k < kLookaheadDists.size(); ++k) {
@@ -823,9 +914,22 @@ geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
     v_lim_ahead = std::min(v_limit_ahead_, eff_cap);
     d_lim = dist_to_limit_;
   }
-  obs.push_back(clampf(v_lim_now / vmax_f, 0.0f, 1.0f));
-  obs.push_back(clampf(v_lim_ahead / vmax_f, 0.0f, 1.0f));
-  obs.push_back(clampf(d_lim / kLimitDistScale, -0.5f, 1.0f));
+  if (costmap_policy) {
+    obs.push_back(eff_cap / vmax_f);
+    for (const auto & sample : motion_history_) {
+      for (const auto & value : {sample.velocity, sample.command}) {
+        float x, y;
+        worldToTangent(value.x, value.y, psi, x, y);
+        obs.push_back(clampf(x / vmax_f, -3.f, 3.f));
+        obs.push_back(clampf(y / vmax_f, -3.f, 3.f));
+      }
+    }
+    appendCostmapFeatures(obs, robot_in_map, pos_map, proj_s, psi);
+  } else {
+    obs.push_back(clampf(v_lim_now / vmax_f, 0.0f, 1.0f));
+    obs.push_back(clampf(v_lim_ahead / vmax_f, 0.0f, 1.0f));
+    obs.push_back(clampf(d_lim / kLimitDistScale, -0.5f, 1.0f));
+  }
 
   // 5. MLP inference -> world velocity (m/s)
   const auto act = policy_.predict(obs);
@@ -848,9 +952,21 @@ geometry_msgs::msg::TwistStamped RlPursuitController::computeVelocityCommands(
 
   const Vec2 cmd_raw = tangentToWorld(ux, uy, psi);
   const float ca = static_cast<float>(clampf(static_cast<float>(cmd_smooth_alpha_), 0.1f, 1.0f));
-  const Vec2 cmd_world{
+  Vec2 cmd_world{
     ca * cmd_raw.x + (1.0f - ca) * act_prev1_world_.x,
     ca * cmd_raw.y + (1.0f - ca) * act_prev1_world_.y};
+  if (costmap_policy) {
+    // Training limits the magnitude of each 50 ms command change to 0.20 m/s.
+    const Vec2 change{cmd_world.x - act_prev1_world_.x, cmd_world.y - act_prev1_world_.y};
+    const float change_norm = std::hypot(change.x, change.y);
+    const float rate_scale = change_norm > 0.20f ? 0.20f / change_norm : 1.f;
+    cmd_world = Vec2{act_prev1_world_.x + rate_scale * change.x,
+      act_prev1_world_.y + rate_scale * change.y};
+    const float speed = std::hypot(cmd_world.x, cmd_world.y);
+    if (speed > v_lim_now) {
+      cmd_world = Vec2{cmd_world.x * (v_lim_now / speed), cmd_world.y * (v_lim_now / speed)};
+    }
+  }
 
   vel_prev_world_ = vel_world_filt_;
   act_prev2_world_ = act_prev1_world_;

@@ -18,3 +18,10 @@
    - 适用底盘: 20 kg 四舵哨兵高速过洞版
    - 特点    : 最高 2.5 m/s，带大 yaw 自旋 + 过洞红绿灯，无 EMA 平滑（高增益，勿直接给慢滞后麦轮车用）
    - 对应配置: drive_mode: "omni", v_model_max: 2.5, cmd_smooth_alpha: 1.0
+
+5. omni_lesson5_final_review.bin   [实车和仿真配置默认]
+   - 来源为 lesson5_final_review_20261213_191844 的 final.zip，PPO 累计步数 10,772,480。
+   - 结构为 146 → 128 (Tanh) → 128 (Tanh) → 2，按 RLW3 格式保存。
+   - 配置使用 drive_mode: "omni_costmap"、v_model_max: 2.5、v_cap: 1.9，控制频率为 20 Hz。
+   - 策略输入包括路径特征、速度与指令历史、Nav2 局部代价地图。运动反馈沿用现有 TF 位姿差分。
+   - 实车和仿真共用此权重。实车动态表现待验证。

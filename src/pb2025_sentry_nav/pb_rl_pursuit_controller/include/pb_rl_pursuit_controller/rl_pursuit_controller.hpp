@@ -84,6 +84,10 @@ private:
 
   float computePathHeading(float s_query, float window = 0.25f) const;
   Vec2 interpPath(float s_query) const;
+  void recordMotion(const Vec2 & command);
+  void appendCostmapFeatures(
+    std::vector<float> & obs, const geometry_msgs::msg::PoseStamped & robot_in_plan,
+    const Vec2 & position, float progress, float path_heading);
 
   // Differential-drive mode (drive_mode: "diff"): body-frame (vx, wz), vy = 0
   geometry_msgs::msg::TwistStamped computeDiffCommand(
@@ -156,6 +160,8 @@ private:
   Vec2 vel_prev_world_{0.0f, 0.0f};
   Vec2 act_prev1_world_{0.0f, 0.0f};
   Vec2 act_prev2_world_{0.0f, 0.0f};
+  struct MotionSample {Vec2 velocity; Vec2 command;};
+  std::array<MotionSample, 10> motion_history_{};
   double yaw_rate_filt_{0.0};
 
   // Optional tunnel red/green light inputs from external gatekeeper node

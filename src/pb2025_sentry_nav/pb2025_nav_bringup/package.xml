@@ -29,6 +29,7 @@
   <exec_depend>terrain_analysis</exec_depend>
   <exec_depend>terrain_analysis_ext</exec_depend>
   <exec_depend>pb_omni_pid_pursuit_controller</exec_depend>
+  <exec_depend>pb_rl_pursuit_controller</exec_depend>
   <exec_depend>small_gicp_relocalization</exec_depend>
   <exec_depend>serial_communication</exec_depend>
   <exec_depend>pointcloud_to_laserscan</exec_depend>

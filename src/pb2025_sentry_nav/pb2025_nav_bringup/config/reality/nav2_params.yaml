@@ -352,17 +352,17 @@ controller_server:
       yaw_goal_tolerance: 6.28
     FollowPath:
       plugin: "pb_rl_pursuit_controller::RlPursuitController"
-      drive_mode: "omni"        # 全向/半舵模式：输出 (vx, vy)，支持有无小陀螺
-      weights_path: "models/omni_v4_2p5mps_smooth.bin"  # 相对 pb_rl_pursuit_controller 包路径，拷到任何工控机免改
-      v_model_max: 2.5          # 必须与 v4 训练模型 V_MAX 一致，勿改
-      v_cap: 1.9                # 赛场限速(m/s)：支持 1.2~2.5 任意档位及在线热改
-      yaw_lead_time: 0.08       # 大 yaw 自旋相位超前补偿(s)，不自旋时自动归零
-      goal_stop_dist: 0.08      # 终点 8cm 内死区刹停
+      drive_mode: "omni_costmap"
+      weights_path: "models/omni_lesson5_final_review.bin"
+      v_model_max: 2.5          # 训练动作归一化上限
+      v_cap: 1.9                # 运行时平移指令上限，m/s
+      yaw_lead_time: 0.08
+      goal_stop_dist: 0.08
       transform_tolerance: 0.2
       vel_filter_alpha: 0.65
-      cmd_smooth_alpha: 0.50    # 与 v4 训练一致的防抖平滑系数，保持 0.50
+      cmd_smooth_alpha: 0.50
       lateral_gain: 1.0
-      plan_update_threshold: 0.10 # 过滤重规划 <10cm 栅格微抖
+      plan_update_threshold: 0.10
 
 velocity_smoother:    #速度平滑器
   ros__parameters:
