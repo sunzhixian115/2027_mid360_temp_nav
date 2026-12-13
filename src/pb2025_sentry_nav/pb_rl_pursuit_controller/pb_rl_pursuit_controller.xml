@@ -1,0 +1,9 @@
+<class_libraries>
+  <library path="pb_rl_pursuit_controller">
+    <class type="pb_rl_pursuit_controller::RlPursuitController" base_class_type="nav2_core::Controller">
+      <description>
+        RL Omnidirectional Path-Tracking Controller (46-dim MLP, spin-invariant, tunnel red/green light ready)
+      </description>
+    </class>
+  </library>
+</class_libraries>

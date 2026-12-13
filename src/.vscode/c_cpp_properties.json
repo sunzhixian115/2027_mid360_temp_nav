@@ -1,0 +1,61 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/love/work/install/waypoint_editor/include/**",
+        "/home/love/work/install/small_gicp_relocalization/include/**",
+        "/home/love/work/install/serial/include/**",
+        "/home/love/work/install/sensor_scan_generation/include/**",
+        "/home/love/work/install/rmoss_cam/include/**",
+        "/home/love/work/install/rmoss_util/include/**",
+        "/home/love/work/install/rmoss_projectile_motion/include/**",
+        "/home/love/work/install/rmoss_gz_cam/include/**",
+        "/home/love/work/install/rmoss_gz_bridge/include/**",
+        "/home/love/work/install/rmoss_gz_base/include/**",
+        "/home/love/work/install/rmoss_base/include/**",
+        "/home/love/work/install/rmoss_interfaces/include/**",
+        "/home/love/work/install/pointcloud_to_laserscan/include/**",
+        "/home/love/work/install/pb_teleop_twist_joy/include/**",
+        "/home/love/work/install/pb_omni_pid_pursuit_controller/include/**",
+        "/home/love/work/install/pb_nav2_plugins/include/**",
+        "/home/love/work/install/loam_interface/include/**",
+        "/home/love/work/install/livox_ros_driver2/include/**",
+        "/home/love/work/install/ign_sim_pointcloud_tool/include/**",
+        "/home/love/work/install/fake_vel_transform/include/**",
+        "/home/love/work/install/base_interfaces_demo/include/**",
+        "/opt/ros/humble/include/**",
+        "/home/love/work/src/base_interfaces_demo/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/fake_vel_transform/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/ign_sim_pointcloud_tool/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/loam_interface/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/pb_nav2_plugins/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/pb_omni_pid_pursuit_controller/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/pb_teleop_twist_joy/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/point_lio/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/pointcloud_to_laserscan/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/sensor_scan_generation/include/**",
+        "/home/love/work/src/pb2025_sentry_nav/small_gicp_relocalization/include/**",
+        "/home/love/work/src/rmoss_core/rmoss_base/include/**",
+        "/home/love/work/src/rmoss_core/rmoss_cam/include/**",
+        "/home/love/work/src/rmoss_core/rmoss_projectile_motion/include/**",
+        "/home/love/work/src/rmoss_core/rmoss_util/include/**",
+        "/home/love/work/src/rmoss_gazebo/rmoss_gz_base/include/**",
+        "/home/love/work/src/rmoss_gazebo/rmoss_gz_bridge/include/**",
+        "/home/love/work/src/rmoss_gazebo/rmoss_gz_cam/include/**",
+        "/home/love/work/src/serial/include/**",
+        "/home/love/work/src/waypoint_editor/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}

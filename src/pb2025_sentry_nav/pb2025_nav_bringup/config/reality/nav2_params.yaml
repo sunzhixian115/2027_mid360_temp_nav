@@ -1,0 +1,604 @@
+livox_ros_driver2:
+  ros__parameters:
+    xfer_format: 4                                     # 同时发布 LivoxCustomMsg 和 PointCloud2
+    multi_topic: 0                                      # 0-All LiDARs share the same topic, 1-One LiDAR one topic
+    data_src: 0                                         # 0-lidar, others-Invalid data src
+    publish_freq: 20.0                                  # frequency of publish, 5.0, 10.0, 20.0, 50.0, etc.数据发布频率（Hz），提高了耗费算力
+    output_data_type: 0
+    frame_id: front_mid360                              #雷达的坐标系名称，必须与后续所有配置中提到的雷达帧名称一致。
+    user_config_path: $(find-pkg-share pb2025_nav_bringup)/config/reality/mid360_user_config.json
+    cmdline_input_bd_code: livox0000000001
+    lvx_file_path: ""
+
+point_lio:
+  ros__parameters:
+    use_imu_as_input: False                             # Change to True to use IMU as input of Point-LIO。是否使用IMU作为状态预测的输入。在高速或剧烈运动时设为True可提高精度，但对IMU质量要求高。
+    prop_at_freq_of_imu: True
+    check_satu: True  #True 关闭包和检查，近距离 + 高反光材质的组合场景，近距离高反射 人为调高雷达的发射功率、增大增益参数都会导致包和，包和就是雷达被强光干瞎了
+    init_map_size: 5 # 初始地图大小（米）。建议根据环境大小设置，较大值能容纳更多环境点，但会增加计算量。
+    point_filter_num: 4                                 # Options: 4, 3。点云降采样的比例。增大此值会过滤更多点，提高计算速度但降低地图精度。减小此值会保留更多点，地图更精细但计算更慢。
+    space_down_sample: True
+    filter_size_surf: 0.3                              # Options: 0.5, 0.3, 0.2, 0.15, 0.1。点云体素滤波的网格大小（米）。cloud_registered 也是这份降采样点云，避障用它；0.6 时人只剩一两个点，看不见。
+    filter_size_map: 0.6                               # Options: 0.5, 0.3, 0.15, 0.1。同上
+    ivox_nearby_type: 18                                # Options: 0, 6, 18, 26。iVox（一种高效地图数据结构）的邻近点搜索模式。18是性能和精度的良好平衡。通常不需要修改。
+    runtime_pos_log_enable: False                       # Option: True
+
+    common:
+      lid_topic: "livox/lidar"                          # 雷达数据的Topic名称，必须与驱动发布的Topic匹配。   
+      imu_topic: "livox/imu"                            # IMU数据的Topic名称，必须与驱动发布的Topic匹配。
+      con_frame: False                                  # True: if you need to combine several LiDAR frames into one
+      con_frame_num: 1                                  # the number of frames combined
+      cut_frame: False                                  # True: if you need to cut one LiDAR frame into several subframes
+      cut_frame_time_interval: 0.05                     # should be integral fraction of 1 / LiDAR frequency
+      time_diff_lidar_to_imu: 0.0                       # Time offset between LiDAR and IMU calibrated by other algorithms, e.g., LI-Init (find in Readme)
+
+    prior_pcd:
+      enable: False
+      # NOTE: `prior_pcd_map_path` will be provided in the launch file
+      # prior_pcd_map_path: ""
+      init_pose: [ 0.0, 0.0, 0.0 ]
+
+    preprocess:
+      lidar_type: 1                                     # 1 for Livox serials LiDAR, 2 for Velodyne LiDAR, 3 for ouster LiDAR
+      scan_line: 4
+      timestamp_unit: 3                                 # the unit of time/t field in the PointCloud2 rostopic: 0-second, 1-milisecond, 2-microsecond, 3-nanosecond.
+      blind: 0.4                                        #屏蔽雷达周围一定距离内的点（米）。用于过滤机器人自身产生的点云。如果机器人本体或支架被雷达看到，增大此值。
+
+    mapping:
+      imu_en: True
+      extrinsic_est_en: False                           # for aggressive motion, set this variable False
+      imu_time_inte: 0.0                              # = 1 / frequency of IMU
+      lidar_time_inte: 0.05                         # = 1 / frequency of LiDAR
+      satu_acc: 4.0                                     # the saturation value of IMU's acceleration. not related to the units
+      satu_gyro: 35.0                                   # the saturation value of IMU's angular velocity. not related to the units
+      acc_norm: 1.0                                     # 1.0 for g as unit, 9.81 for m/s^2 as unit of the IMU's acceleration
+      lidar_meas_cov: 0.01                              # 0.001
+      acc_cov_output: 500.0
+      gyr_cov_output: 1000.0
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      imu_meas_acc_cov: 0.1                             #IMU测量噪声协方差。如果IMU噪声较大、数据跳动厉害，应增大这些值（如0.5），告诉算法不要太相信IMU数据。如果IMU非常精确，可以减小这些值（如0.01）。
+      imu_meas_omg_cov: 0.1                         #IMU测量噪声协方差。如果IMU噪声较大、数据跳动厉害，应增大这些值（如0.5），告诉算法不要太相信IMU数据。如果IMU非常精确，可以减小这些值（如0.01）。
+      gyr_cov_input: 0.1                                # for IMU as input model
+      acc_cov_input: 0.1                                # for IMU as input model
+      plane_thr: 0.1                                    # 0.05, the threshold for plane criteria, the smaller, the flatter a plane
+      match_s: 81.0
+      ivox_grid_resolution: 0.5
+      gravity: [-0.011, 0.323, -0.951]             # gravity to be aligned (对齐 0524 哨兵斜装雷达)
+      gravity_init: [0.0, 0.0, -0.9899]       # preknown gravity in the first IMU body frame, use when imu_en is False or start from a non-stationary state
+      extrinsic_T: [ -0.011, -0.02329, 0.04412]        #雷达相对于IMU的外参（平移和旋转）。这是最重要的参数之一，必须通过标定精确获取。错误的外参会导致SLAM完全失效或精度极差。
+      extrinsic_R: [ 1.0, 0.0, 0.0,
+                     0.0, 1.0, 0.0,
+                     0.0, 0.0, 1.0 ]
+
+    odometry:
+      publish_odometry_without_downsample: False
+
+    publish:
+      path_en: False                                    # False: close the path output
+      scan_publish_en: True                             # False: close all the point cloud output
+      scan_bodyframe_pub_en: False                      # True: output the point cloud scans in IMU-body-frame
+      tf_send_en: False                                 # True: send transform from 'camera_init' to 'aft_mapped'
+
+    pcd_save:
+      pcd_save_en: False
+      interval: -1                                      # how many LiDAR frames saved in each pcd file;
+                                                        # -1 : all frames will be saved in ONE pcd file, may lead to memory crash when having too much frames.
+
+loam_interface:
+  ros__parameters:
+    use_sim_time: False
+    state_estimation_topic: "aft_mapped_to_init"
+    registered_scan_topic: "cloud_registered"
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    lidar_frame: "front_mid360"
+
+sensor_scan_generation:
+  ros__parameters:
+    use_sim_time: False
+    lidar_frame: "front_mid360"
+    base_frame: "base_footprint"
+    robot_base_frame: "gimbal_yaw"
+
+terrain_analysis:
+  ros__parameters:
+    scanVoxelSize: 0.05                 #点云下采样的体素大小。增大提高处理速度，减小保留更多地形细节
+    decayTime: 0.5                      # 点云时间差阈值 大于则不会被处理
+    noDecayDis: 0.0                     # 0 表示所有距离都按 decayTime 清理旧点
+    clearingDis: 1.0                    # 该距离外的点会被清除
+    useSorting: True                    # 这个参数开起来就能上坡了；如果 use_sorting,那么就以周围点中的分位点作为地面点，否则以最低点作为地面点；周围其余点相对于地面点的高度作为通过代价，所以对于坡面，有的点的代价是正，有的是负，就相互抵消了；不要与 consider_drop 同时开启，计算上会有冲突
+    quantileZ: 0.2                      # useful if use_sorting is enabled.
+    considerDrop: False                 # 考虑凹下去的地面,开启则将相对于地面点的高度取绝对值
+    limitGroundLift: False
+    maxGroundLift: 0.3
+    clearDyObs: True                    # 清除动态物体的话，有动态物体走过的地方就走不了了
+    minDyObsDis: 0.5                    # 以下参数都是在 clear_dy_obs 的情况下才有用的
+    minDyObsAngle: 5.0
+    minDyObsRelZ: -0.3
+    absDyObsRelZThre: 0.15
+    minDyObsVFOV: -28.0
+    maxDyObsVFOV: 33.0
+    minDyObsPointNum: 2
+    noDataObstacle: False               # treat no data as obstacle
+    noDataBlockSkipNum: 0
+    minBlockPointNum: 10
+    vehicleHeight: 0.5                  # 小于车辆高度的点才会进行处理
+    voxelPointUpdateThre: 100
+    voxelTimeUpdateThre: 0.3            # 体素按时间触发整理的间隔(s)
+    minRelZ: -1.5                       # min_rel_z 以及 max_rel_z 限制了有效点云点的Z值范围，用于对天花板和地板进行处理
+    maxRelZ: 0.5
+    disRatioZ: 0.2                      # Z 值的最大最小范围由这两个值决定，但是并不等于这两个值，是有一个比例关系的，距离机器人越远，限定范围就越大，这其中考虑了坡度
+
+terrain_analysis_ext:
+  ros__parameters:
+    scanVoxelSize: 0.2                   # 体素尺寸(m)；调大=更快更稀疏，调小=更细但更耗算力
+    decayTime: 0.2                      # 点云有效时间(s)；调大=更稳定，调小=清除更快但易闪烁
+    noDecayDis: 3.0                     # 不衰减距离(m)；调大=近处稳定范围更大
+    clearingDis: 10.0                   # 清理距离(m)；调大=保留更远区域，调小=清理更积极
+    useSorting: true                    # 是否用分位点估计地面；True更适合坡面
+    quantileZ: 0.1                      # 地面分位数；调小=地面更低、障碍更容易凸显
+    vehicleHeight: 0.5                  # 最大处理相对高度(m)；调大=保留更高障碍
+    voxelPointUpdateThre: 100           # 点数更新门槛；调小=响应更快但计算量增加
+    voxelTimeUpdateThre: 0.5            # 时间更新门槛(s)；调小=更新更频繁
+    lowerBoundZ: 0.5                   # 有效相对Z下限(m)；调小=保留更低点
+    upperBoundZ: 0.5                    # 有效相对Z上限(m)；调大=保留更高点
+    disRatioZ: 0.2                      # 远距离Z范围扩张比例；调大=远处允许更宽范围
+    checkTerrainConn: False             # 是否要求地形连通；True更严格，False更容易输出障碍
+    terrainUnderVehicle: -0.75          # 车下地形高度阈值(m)；调大=更容易判定车下有地形
+    terrainConnThre: 0.5                # 地形连通高度阈值(m)；调大=连通判断更宽松
+    ceilingFilteringThre: 2.0           # 顶部过滤阈值(m)；调大=保留更高点，调小=更积极过滤顶面
+    localTerrainMapRadius: 4.0          # 局部地形半径(m)；调大=更多点走局部地图逻辑
+
+fake_vel_transform:
+  ros__parameters:
+    use_sim_time: False
+    odom_topic: "odometry"
+    robot_base_frame: "gimbal_yaw"
+    fake_robot_base_frame: "gimbal_yaw_fake"
+    input_cmd_vel_topic: "cmd_vel_nav2_result"
+    output_cmd_vel_topic: "cmd_vel"
+    cmd_spin_topic: "cmd_spin"
+    init_spin_speed: 0.0
+
+small_gicp_relocalization:
+  ros__parameters:
+    use_sim_time: False
+    num_threads: 8
+    num_neighbors: 16
+    global_leaf_size: 2.0    # 全局地图下采样的体素大小，增大提高处理速度，减小保留更多地图细节
+    registered_leaf_size: 2.0    # 注册地图下采样的体素大小，增大提高处理速度，减小保留更多地图细节
+    max_dist_sq: 25.0    # 最大匹配距离平方，用于筛选匹配点对。增大提高匹配精度，减小匹配范围
+    map_frame: "map"
+    odom_frame: "odom"
+    base_frame: "base_footprint"
+    robot_base_frame: "gimbal_yaw"
+    lidar_frame: "front_mid360"
+    init_pose: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # [x, y, z, roll, pitch, yaw]
+    # The prior_pcd_file does not need to be specified since it going to be set by defaults in launch.
+    # prior_pcd_file: ""
+
+pointcloud_to_laserscan:
+  ros__parameters:
+    use_sim_time: False
+    target_frame: base_footprint
+    min_height: -0.5
+    max_height: 2.0
+    min_intensity: 0.1
+    max_intensity: 2.0
+    angle_min: -3.1415926                   # -M_PI/2
+    angle_max: 3.1415926                    # M_PI/2
+    angle_increment: 0.00872665             # M_PI/360.0
+    scan_time: 0.05
+    range_min: 0.3
+    range_max: 10.0
+    use_inf: true
+
+slam_toolbox:
+  ros__parameters:
+    # https://github.com/SteveMacenski/slam_toolbox/tree/humble?#configuration
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    scan_topic: obstacle_scan
+    use_map_saver: true
+    mode: mapping
+
+    # if you'd like to immediately start continuing a map at a given pose
+    # or at the dock, but they are mutually exclusive, if pose is given
+    # will use pose
+    # map_file_name: test_steve
+    # map_start_pose: [0.0, 0.0, 0.0]
+    # map_start_at_dock: true
+
+    debug_logging: false
+    throttle_scans: 1
+    scan_queue_size: 10
+    transform_publish_period: 0.05                # if 0 never publishes odometry
+    map_update_interval: 0.5
+    resolution: 0.05
+    min_laser_range: 0.3                         # for rastering images
+    max_laser_range: 10.0                         # for rastering images
+    minimum_time_interval: 0.2
+    transform_timeout: 1.0
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000                   # program needs a larger stack size to serialize large maps
+    enable_interactive_mode: true
+
+    # General Parameters
+    use_scan_matching: false
+    use_scan_barycenter: true
+    minimum_travel_distance: 0.1
+    minimum_travel_heading: 0.1
+    scan_buffer_size: 10
+    scan_buffer_maximum_scan_distance: 10.0
+    link_match_minimum_response_fine: 0.1
+    link_scan_maximum_distance: 1.5
+    loop_search_maximum_distance: 3.0
+    do_loop_closing: false
+    loop_match_minimum_chain_size: 10
+    loop_match_maximum_variance_coarse: 3.0
+    loop_match_minimum_response_coarse: 0.35
+    loop_match_minimum_response_fine: 0.45
+
+    # Correlation Parameters - Correlation Parameters
+    correlation_search_space_dimension: 0.5
+    correlation_search_space_resolution: 0.01
+    correlation_search_space_smear_deviation: 0.1
+
+    # Correlation Parameters - Loop Closure Parameters
+    loop_search_space_dimension: 8.0
+    loop_search_space_resolution: 0.05
+    loop_search_space_smear_deviation: 0.03
+
+    # Scan Matcher Parameters
+    distance_variance_penalty: 5.5
+    angle_variance_penalty: 5.0
+
+    fine_search_angle_offset: 0.00349
+    coarse_search_angle_offset: 0.349
+    coarse_angle_resolution: 0.0349
+    minimum_angle_penalty: 0.9
+    minimum_distance_penalty: 0.5
+    use_response_expansion: true
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: False
+    global_frame: map
+    robot_base_frame: gimbal_yaw_fake
+    odom_topic: odometry
+    bt_loop_duration: 10
+    default_server_timeout: 100
+    wait_for_service_timeout: 1000
+    default_nav_to_pose_bt_xml: $(find-pkg-share pb2025_nav_bringup)/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml
+    default_nav_through_poses_bt_xml: $(find-pkg-share pb2025_nav_bringup)/behavior_trees/navigate_through_poses_w_replanning_and_recovery.xml
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+
+controller_server:
+  ros__parameters:
+    use_sim_time: False
+    odom_topic: odometry
+    controller_frequency: 20.0
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.001
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.4
+    progress_checker_plugin: "progress_checker"
+    goal_checker_plugins: ["general_goal_checker"] # "precise_goal_checker"
+    controller_plugins: ["FollowPath"]
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.3 # 最小移动半径，用于判断是否需要重新计算路径
+      movement_time_allowance: 10.0
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.20
+      yaw_goal_tolerance: 6.28
+    FollowPath:
+      plugin: "pb_rl_pursuit_controller::RlPursuitController"
+      drive_mode: "omni"        # 全向/半舵模式：输出 (vx, vy)，支持有无小陀螺
+      weights_path: "models/omni_v4_2p5mps_smooth.bin"  # 相对 pb_rl_pursuit_controller 包路径，拷到任何工控机免改
+      v_model_max: 2.5          # 必须与 v4 训练模型 V_MAX 一致，勿改
+      v_cap: 1.9                # 赛场限速(m/s)：支持 1.2~2.5 任意档位及在线热改
+      yaw_lead_time: 0.08       # 大 yaw 自旋相位超前补偿(s)，不自旋时自动归零
+      goal_stop_dist: 0.08      # 终点 8cm 内死区刹停
+      transform_tolerance: 0.2
+      vel_filter_alpha: 0.65
+      cmd_smooth_alpha: 0.50    # 与 v4 训练一致的防抖平滑系数，保持 0.50
+      lateral_gain: 1.0
+      plan_update_threshold: 0.10 # 过滤重规划 <10cm 栅格微抖
+
+velocity_smoother:    #速度平滑器
+  ros__parameters:
+    use_sim_time: False
+    smoothing_frequency: 50.0   # 50Hz 降低平滑器排队延迟，同时让串口发包更丝滑
+    scale_velocities: True      # 加减速受限时尽量同比缩放
+    feedback: "OPEN_LOOP"
+    max_velocity: [2.5, 2.5, 3.0]    # 全向/半舵模式：最大 X、Y、旋转
+    min_velocity: [-2.5, -2.5, -3.0]
+    max_accel: [6.0, 6.0, 6.0]       # 放开加减速斜坡，消除平滑器拖尾与刹车滞后
+    max_decel: [-6.0, -6.0, -6.0]
+    odom_topic: "odometry"
+    odom_duration: 0.1    # 里程计数据有效期0.1秒
+    deadband_velocity: [0.0, 0.0, 0.0]    # 死区速度：无死区（立即响应）
+    velocity_timeout: 1.0     # 速度指令超时时间1.0秒
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      use_sim_time: False
+      transform_tolerance: 0.3
+      update_frequency: 20.0
+      publish_frequency: 20.0
+      global_frame: odom
+      robot_base_frame: gimbal_yaw_fake
+      rolling_window: true
+      width: 10
+      height: 10
+      resolution: 0.05
+      footprint: "[ [0.3, 0.3], [0.3, -0.3], [-0.3, -0.3], [-0.3, 0.3] ]"
+      plugins: ["static_layer", "intensity_voxel_layer", "inflation_layer"]
+      intensity_voxel_layer:
+        plugin: pb_nav2_costmap_2d::IntensityVoxelLayer
+        enabled: true
+        track_unknown_space: true
+        footprint_clearing_enabled: true
+        publish_voxel_map: false
+        combination_method: 1
+        mark_threshold: 1    # 同一二维栅格至少命中 1 个高度体素，过滤平地单点噪声
+        origin_z: 0.0
+        unknown_threshold: 5
+        z_resolution: 0.05
+        z_voxels: 16
+        min_obstacle_height: 0.15
+        max_obstacle_height: 2.0
+        min_obstacle_intensity: 0.15  # terrain_map intensity 为相对地面高度（米）
+        max_obstacle_intensity: 2.0
+        observation_sources: terrain_map
+        terrain_map:
+          data_type: PointCloud2
+          # '<robot_namespace>' keyword shall be replaced with 'namespace' where user defined.
+          # It doesn't need to start with '/'
+          topic: <robot_namespace>/terrain_map
+          sensor_frame: front_mid360
+          observation_persistence: 0.3  # 叠加最近 0.3 s 的点云；该层每次更新都会清空重画，只用最新一帧时人会闪
+          min_obstacle_height: 0.15
+          max_obstacle_height: 2.0
+          obstacle_max_range: 10.0
+          obstacle_min_range: 0.2
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 4.0
+        inflation_radius: 0.5
+      always_send_full_costmap: False
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      use_sim_time: False
+      transform_tolerance: 1.0
+      update_frequency: 10.0  # 规划器直接读这张图，更新慢了新障碍要等很久才进规划
+      publish_frequency: 5.0  # 只影响 rviz 显示；与 update_frequency 相等时发布会隔次跳过
+      global_frame: map
+      robot_base_frame: gimbal_yaw_fake
+      footprint: "[ [0.3, 0.3], [0.3, -0.3], [-0.3, -0.3], [-0.3, 0.3] ]"
+      resolution: 0.05 # 地图分辨率0.05米/像素（5cm）
+      plugins: ["static_layer", "intensity_voxel_layer", "inflation_layer"]
+      intensity_voxel_layer:
+        plugin: pb_nav2_costmap_2d::IntensityVoxelLayer
+        enabled: true
+        track_unknown_space: true
+        footprint_clearing_enabled: true
+        publish_voxel_map: false
+        combination_method: 1
+        mark_threshold: 1  # 同一二维栅格至少命中 1 个高度体素，过滤平地单点噪声
+        origin_z: 0.0
+        unknown_threshold: 5
+        z_resolution: 0.05
+        z_voxels: 16
+        min_obstacle_height: 0.15  # 提高最小障碍高度，过滤地面噪声
+        max_obstacle_height: 2.0  # 略微降低最大障碍高度，聚焦人体检测
+        min_obstacle_intensity: 0.15  # terrain_map_ext intensity 为相对地面高度（米）
+        max_obstacle_intensity: 2.0  # 降低最大强度阈值，避免动态物体过强反射
+        observation_sources: terrain_map_ext
+        terrain_map_ext:
+          data_type: PointCloud2
+          # '<robot_namespace>' keyword shall be replaced with 'namespace' where user defined.
+          # It doesn't need to start with '/'
+          topic: <robot_namespace>/terrain_map_ext
+          sensor_frame: front_mid360
+          observation_persistence: 0.5  # 叠加最近 0.5 s 的点云，避免规划时刚好碰上人“消失”的那一帧
+          min_obstacle_height: 0.15   # 提高最小障碍高度
+          max_obstacle_height: 2.0   # 降低最大障碍高度
+          obstacle_max_range: 5.0   # 缩短最大检测范围，减少远处噪声
+          obstacle_min_range: 0.2   # 略微增加最小检测范围
+          voxel_decay: 5.0         # 添加体素衰减参数，快速衰减动态物体的影响
+          decay_acceleration: 2.0   # 衰减加速参数
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 16.0        # 增大，代价衰减更快
+        inflation_radius: 0.5      # 减小，膨胀区域更小
+      always_send_full_costmap: False
+
+# The yaml_filename does not need to be specified since it going to be set by defaults in launch.
+# If you'd rather set it in the yaml, remove the default "map" value in the tb3_simulation_launch.py
+# file & provide full path to map below. If CLI map configuration or launch default is provided, that will be used.
+map_server:
+  ros__parameters:
+    yaml_filename: ""
+
+map_saver:
+  ros__parameters:
+    use_sim_time: False
+    save_map_timeout: 5.0
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: True
+
+planner_server: #规划服务器
+  ros__parameters:
+    use_sim_time: False
+    expected_planner_frequency: 1.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_theta_star_planner/ThetaStarPlanner"
+      how_many_corners: 8
+      w_euc_cost: 1.0
+      w_traversal_cost: 10.0
+      w_heuristic_cost: 1.0
+
+smoother_server: #路径平滑服务器  
+  ros__parameters:
+    use_sim_time: False
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 2000
+      do_refinement: True
+behavior_server:
+  ros__parameters:
+    use_sim_time: False
+    local_costmap_topic: local_costmap/costmap_raw
+    global_costmap_topic: global_costmap/costmap_raw
+    local_footprint_topic: local_costmap/published_footprint
+    global_footprint_topic: global_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "drive_on_heading","backup", "assisted_teleop", "wait"]
+    
+    spin:
+      plugin: "nav2_behaviors/Spin"
+      
+    backup:
+      plugin: "pb_nav2_behaviors/BackUpFreeSpace"
+    # BackUpFreeSpace 插件读的是不带 backup. 前缀的参数，必须写在这一层
+    service_name: "local_costmap/get_costmap"  # 局部代价地图 20 Hz 更新，能看到人；坐标系是 odom，必须和下面 global_frame 一致
+    max_radius: 2.0
+    visualize: true
+    cost_threshold: 10.0                     # 必须带 .0，确保是 double
+    free_threshold: 10                       # 最少需要的空闲栅格数
+      
+    drive_on_heading:
+      plugin: "nav2_behaviors/DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors/AssistedTeleop"
+
+    local_frame: odom
+    global_frame: odom  # Humble 的后退/旋转用这个坐标系取位姿，再拿去查局部代价地图（odom），写 map 会查错地方
+    robot_base_frame: gimbal_yaw_fake
+    transform_tolerance: 2.0 
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
+    
+waypoint_follower:    #路径点跟随器
+  ros__parameters:
+    use_sim_time: False
+    loop_rate: 10 # 路径点跟随器循环频率10Hz
+    stop_on_failure: false    # 任务失败时不停止，继续执行下一个点
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True    # 启用此功能
+      waypoint_pause_duration: 10     # 在每个路径点暂停50毫秒
+
+pb_teleop_twist_joy_node: #手柄控制
+  ros__parameters:
+    use_sim_time: False
+    robot_base_frame: gimbal_yaw
+    control_mode: auto_control    # Option: auto_control, manual_control
+
+    require_enable_button: true
+    enable_button: 4              # L1 shoulder button
+    enable_turbo_button: 5        # R1 shoulder button
+
+    axis_chassis:
+      x: 1                        # Left thumb stick vertical
+      y: 0                        # Left thumb stick horizontal
+      yaw: 6                      # button_left and button_right
+    scale_chassis:
+      x: 2.5
+      y: 2.5
+      yaw: 3.0
+    scale_chassis_turbo:
+      x: 4.0
+      y: 4.0
+      yaw: 6.0
+
+    axis_gimbal:
+      roll: -1                    # Disable
+      pitch: 4                    # Right thumb stick vertical
+      yaw: 3                      # Right thumb stick horizontal
+    scale_gimbal:
+      roll: 0.0
+      pitch: -1.0
+      yaw: 2.5
+    scale_gimbal_turbo:
+      roll: 0.0
+      pitch: -1.5
+      yaw: 3.5

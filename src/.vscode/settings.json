@@ -1,0 +1,22 @@
+{
+    "python.autoComplete.extraPaths": [
+        "/home/love/work/install/sdformat_tools/lib/python3.10/site-packages",
+        "/home/love/work/install/rmoss_interfaces/local/lib/python3.10/dist-packages",
+        "/home/love/work/install/livox_ros_driver2/local/lib/python3.10/dist-packages",
+        "/home/love/work/build/joint_state_publisher",
+        "/home/love/work/install/joint_state_publisher/lib/python3.10/site-packages",
+        "/home/love/work/install/base_interfaces_demo/local/lib/python3.10/dist-packages",
+        "/opt/ros/humble/lib/python3.10/site-packages",
+        "/opt/ros/humble/local/lib/python3.10/dist-packages"
+    ],
+    "python.analysis.extraPaths": [
+        "/home/love/work/install/sdformat_tools/lib/python3.10/site-packages",
+        "/home/love/work/install/rmoss_interfaces/local/lib/python3.10/dist-packages",
+        "/home/love/work/install/livox_ros_driver2/local/lib/python3.10/dist-packages",
+        "/home/love/work/build/joint_state_publisher",
+        "/home/love/work/install/joint_state_publisher/lib/python3.10/site-packages",
+        "/home/love/work/install/base_interfaces_demo/local/lib/python3.10/dist-packages",
+        "/opt/ros/humble/lib/python3.10/site-packages",
+        "/opt/ros/humble/local/lib/python3.10/dist-packages"
+    ]
+}
