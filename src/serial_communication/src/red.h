@@ -5,8 +5,6 @@
 #include <serial/serial.h>
 
 #include <stdint.h>
-#include <chrono>
-#include <cstddef>
 
 #include <vector>
 #include <utility>
@@ -15,6 +13,7 @@
 #include <cstring>
 #include <cmath>
 #include <algorithm>
+#include <chrono>
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/point.hpp>
@@ -30,7 +29,6 @@
 #include <tf2_ros/buffer.h>
 #include <tf2_ros/transform_listener.h>
 
-#include "base_interfaces_demo/msg/target.hpp"
 #include "crc16.h"
 
 using namespace std::chrono_literals;
@@ -58,128 +56,23 @@ enum class DecisionMode
 };
 
 // ============================================================
-// 电控发送数据帧
-// 哨兵 -> STM32（扩展协议：27 字节数据 + 2 字节 CRC = 29 字节）
+// 导航 -> 电控数据帧
 // ============================================================
 
 #pragma pack(push, 1)
 
 struct SerialOutFrame
 {
-  uint8_t header;
-
+  uint8_t header;  // 0xa5
   float linear_x;
   float linear_y;
   float angular_z;
-
-  float yaw;
-
-  float dist;
-
-  bool if_turn;
-  
-  bool gimble_status;//过洞模式
-
-  uint16_t region;
-
-  uint8_t attack_target;
-
-  uint8_t if_arrive_base_point;//0表示还没到，1表示到了
-
-
-  uint16_t crc;
+  uint16_t crc;  // CRC16，覆盖 header 和三个速度字段
 };
 
 #pragma pack(pop)
 
-static_assert(
-  sizeof(SerialOutFrame) == 29,
-  "SerialOutFrame size error");
-static_assert(
-  offsetof(SerialOutFrame, gimble_status) == 22,
-  "SerialOutFrame gimble_status offset error");
-static_assert(
-  offsetof(SerialOutFrame, if_arrive_base_point) == 26,
-  "SerialOutFrame arrival flag offset error");
-
-// ============================================================
-// 电控接收数据帧
-// STM32 -> 哨兵
-// ============================================================
-
-#pragma pack(push, 1)
-
-struct SerialInFrame
-{
-  uint8_t header;
-
-  uint8_t start_flag;
-
-  float enemy_distance;//自瞄敌人距离
-
-  float enemy_yaw;//自瞄敌人相对云台的角度
-
-  float my_hp;
-
-  uint16_t second;
-
-  uint16_t bullet;
-
-  uint16_t attack_mession;//1英雄 2工程 34步兵 10前哨 11基地 
-
-  uint16_t crc;
-};
-
-#pragma pack(pop)
-
-// static_assert 暂时注释: 结构体已扩展，帧长度待电控确认
-static_assert(sizeof(SerialInFrame) == 22, "SerialInFrame size error");
-
-// ============================================================
-// 串口接收类
-// 电控 -> 哨兵
-// ============================================================
-
-class SerialReceiver
-{
-public:
-
-  explicit SerialReceiver(serial::Serial & serial_port)
-  : serial_port_(serial_port)
-  {
-  }
-
-  void readSerialData();
-
-  // ==========================================================
-  // 数据
-  // ==========================================================
-
-  uint8_t start_flag_ = 0;
-
-  uint16_t second_ = 420;
-
-  uint16_t bullet_ = 300;
-
-  float my_hp_ = 400.0f;
-
-  float enemy_distance_ = 0.0f;
-
-  float enemy_yaw_ = 0.0f;
-
-  uint16_t attack_mession_ = 0;
-
-  uint8_t if_arrive_base_point_;//0表示还没到，1表示到了
-
-
-private:
-
-  void processBuffer();
-
-  serial::Serial & serial_port_;
-
-  std::vector<uint8_t> buffer_;
-};
+static_assert(sizeof(SerialOutFrame) == 15, "SerialOutFrame size error");
 
 // ============================================================
 // 主节点
@@ -211,8 +104,6 @@ private:
   void gimbleYawCallback(
     const std_msgs::msg::Float64::SharedPtr msg);
 
-  void chasePointCallback(
-    const geometry_msgs::msg::Point::SharedPtr msg);
 
 
 
@@ -220,19 +111,11 @@ private:
   // 主循环
   // ==========================================================
 
-  void readSerialLoop();
-
   void decisionLoop();
 
   void sendLoop();
 
   void sendCurrentTwist();
-
-  // ==========================================================
-  // 更新战场信息
-  // ==========================================================
-
-  void updateBattleInfo();
 
   // ==========================================================
   // 决策
@@ -304,13 +187,9 @@ private:
 
   serial::Serial serial_port_;
 
-  SerialReceiver serial_receiver_;
-
   // ==========================================================
   // timer
   // ==========================================================
-
-  rclcpp::TimerBase::SharedPtr read_timer_;
 
   rclcpp::TimerBase::SharedPtr decision_timer_;
 
@@ -321,18 +200,12 @@ private:
   // ==========================================================
 
   rclcpp::Publisher<
-    base_interfaces_demo::msg::Target>::SharedPtr track_target_pub_;
-
-  rclcpp::Publisher<
     geometry_msgs::msg::PoseStamped>::SharedPtr goal_pub_;
 
 
   // ==========================================================
   // subscriber
   // ==========================================================
-
-  rclcpp::Subscription<
-    geometry_msgs::msg::Point>::SharedPtr chase_point_sub_;
 
   rclcpp::Subscription<
     geometry_msgs::msg::Twist>::SharedPtr cmd_vel_sub_;
@@ -366,8 +239,6 @@ private:
   // 状态
   // ==========================================================
 
-  bool chase_locked_ = false;
-
   bool high_ground_locked_ = false;
 
   bool need_heal_ = false;
@@ -384,12 +255,7 @@ private:
   // 串口数据缓存
   // ==========================================================
 
-  float enemy_distance_ = 0.0f;
-  float enemy_yaw_ = 0.0f;
-  float my_hp_ = 400.0f;
   uint16_t second_ = 420;
-  uint16_t bullet_ = 300;
-  uint16_t attack_mession_ = 0;
   
 
   // ==========================================================
@@ -410,29 +276,23 @@ private:
 
   geometry_msgs::msg::Twist current_twist_;
 
+  bool has_tx_ = false;
+  std::chrono::steady_clock::time_point last_tx_time_{};
+
   float gimble_yaw_ = 0.0f;
 
   float target_distance_ = 0.0f;
-  float enemy_yaw_angle_ = 0.0f;  // 车头到敌人的夹角(弧度)
-
-  // 缓存当前区域，避免 50Hz 发包热路径重复做多边形射线判定
-  uint16_t current_region_ = 0;
+  // region_num_ 已删除，改用 getRegion(robot_pos_) 实时计算
 
   uint8_t attack_target_ = 0;
   uint8_t if_arrive_base_point_ = 0;  // 0未到达 1已到达
   uint8_t if_fly_ = 0;
-  uint8_t hole_status_ = 0;  // 过洞模式开关（下发给电控 SerialOutFrame.gimble_status）
-
-  bool has_tx_ = false;
-  std::chrono::steady_clock::time_point last_tx_time_{};
 
   // ==========================================================
   // 点位
   // ==========================================================
 
   geometry_msgs::msg::Point robot_pos_;
-
-  geometry_msgs::msg::Point chase_point_;
 
   geometry_msgs::msg::Point current_target_point_;
 
@@ -471,8 +331,6 @@ private:
   // ==========================================================
 
   geometry_msgs::msg::PoseStamped goal_msg_;
-
-  base_interfaces_demo::msg::Target target_msg_;
 
   double arrive_tolerance_ = 0.5;
 

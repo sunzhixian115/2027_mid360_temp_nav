@@ -5,8 +5,7 @@
 // ============================================================
 
 RefereeSystemNode::RefereeSystemNode()
-: Node("referee_system_node"),
-  serial_receiver_(serial_port_)
+: Node("referee_system_node")
 {
   // ========================================================
   // 参数声明
@@ -148,7 +147,11 @@ RefereeSystemNode::RefereeSystemNode()
   // 串口
   // ========================================================
 
-  declare_parameter<std::string>("serial_port", "/dev/chassis");
+  // Use the stable USB serial identity for the current STM32 board. This
+  // avoids depending on ttyACM numbering or the stale /dev/chassis rule.
+  declare_parameter<std::string>(
+    "serial_port",
+    "/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_3750393F3233-if00");
   std::string serial_port_name;
   get_parameter("serial_port", serial_port_name);
 
@@ -159,7 +162,7 @@ RefereeSystemNode::RefereeSystemNode()
     serial_port_.setBaudrate(115200);
 
     serial::Timeout timeout =
-      serial::Timeout::simpleTimeout(10);
+      serial::Timeout::simpleTimeout(1000);
 
     serial_port_.setTimeout(timeout);
 
@@ -180,16 +183,6 @@ RefereeSystemNode::RefereeSystemNode()
       "串口已打开");
   }
 
-  // ========================================================
-  // publisher
-  // ========================================================
-
-  track_target_pub_ =
-    create_publisher<
-      base_interfaces_demo::msg::Target>(
-        "/track_target",
-        10);
-
   goal_pub_ =
     create_publisher<
       geometry_msgs::msg::PoseStamped>(
@@ -208,16 +201,6 @@ RefereeSystemNode::RefereeSystemNode()
         10,
         std::bind(
           &RefereeSystemNode::cmdVelCallback,
-          this,
-          std::placeholders::_1));
-
-  chase_point_sub_ =
-    create_subscription<
-      geometry_msgs::msg::Point>(
-        "/chase_point",
-        10,
-        std::bind(
-          &RefereeSystemNode::chasePointCallback,
           this,
           std::placeholders::_1));
 
@@ -245,15 +228,8 @@ RefereeSystemNode::RefereeSystemNode()
         *tf_buffer_);
 
   // ========================================================
-  // timer (接收电控 10Hz，发送电控 50Hz)
+  // timer
   // ========================================================
-
-  read_timer_ =
-    create_wall_timer(
-      100ms,
-      std::bind(
-        &RefereeSystemNode::readSerialLoop,
-        this));
 
   decision_timer_ =
     create_wall_timer(
@@ -264,7 +240,7 @@ RefereeSystemNode::RefereeSystemNode()
 
   send_timer_ =
     create_wall_timer(
-      20ms,
+      50ms,
       std::bind(
         &RefereeSystemNode::sendLoop,
         this));

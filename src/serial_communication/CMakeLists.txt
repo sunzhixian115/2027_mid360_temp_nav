@@ -13,7 +13,6 @@ find_package(serial REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(nav2_msgs REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
-find_package(base_interfaces_demo REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(std_msgs REQUIRED)
@@ -28,11 +27,9 @@ find_package(visualization_msgs REQUIRED)
 
 add_executable(nav_goal_guard src/nav_goal_guard.cpp)
 add_executable(red
-  src/red_01_serial_receiver.cpp
   src/red_02_node_init.cpp
   src/red_03_callbacks.cpp
   src/red_04_main_loop.cpp
-  src/red_05_battle_info.cpp
   src/red_06_decision.cpp
   src/red_08_utils.cpp
 )
@@ -47,7 +44,6 @@ set(COMMON_DEPS
   tf2_geometry_msgs
   tf2
   tf2_ros
-  base_interfaces_demo
   std_msgs
 )
 

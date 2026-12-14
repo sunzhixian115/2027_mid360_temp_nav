@@ -4,11 +4,6 @@
 // 主循环
 // ============================================================
 
-void RefereeSystemNode::readSerialLoop()
-{
-  serial_receiver_.readSerialData();
-}
-
 int main(int argc, char * argv[])
 {
   rclcpp::init(argc, argv);
@@ -20,25 +15,20 @@ int main(int argc, char * argv[])
 
 void RefereeSystemNode::decisionLoop()
 {
-  // 更新TF并缓存当前区域（10Hz）
-  if (getRobotPosition(robot_pos_)) {
-    current_region_ = static_cast<uint16_t>(getRegion(robot_pos_));
-  }
+  // 更新TF
+  getRobotPosition(robot_pos_);
 
-  // 更新战场信息
-  updateBattleInfo();
-
-  // 决策（当前已注释，方便 RViz 手动插点导航）
+  // 决策
   decisionTick();
 }
 
 void RefereeSystemNode::sendLoop()
 {
-  // 50Hz 连续心跳保底：若 cmdVelCallback 在 18ms 内刚发过，则跳过避免超频重发
+  // 心跳保底：若 cmdVelCallback 刚在 45ms 内发过，则跳过避免重复刷串口
   if (has_tx_) {
     const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
       std::chrono::steady_clock::now() - last_tx_time_).count();
-    if (elapsed_ms < 18) {
+    if (elapsed_ms < 45) {
       return;
     }
   }
@@ -55,34 +45,13 @@ void RefereeSystemNode::sendCurrentTwist()
   frame.header = 0xa5;
 
   frame.linear_x =
-    current_twist_.linear.x;
+    -current_twist_.linear.x;
 
   frame.linear_y =
     current_twist_.linear.y;
 
   frame.angular_z =
     current_twist_.angular.z;
-
-  frame.yaw =
-    gimble_yaw_;
-
-  frame.dist =
-    target_distance_;
-
-  frame.if_turn =
-    if_turn_;
-
-  frame.region =
-    current_region_;
-
-  frame.attack_target =
-    attack_target_;
-
-  frame.if_arrive_base_point =
-    if_arrive_base_point_;  // 0未到达 1已到达
-
-  frame.gimble_status =
-    hole_status_;  // 过洞模式开关
 
 
   append_CRC16_check_sum(
@@ -93,11 +62,10 @@ void RefereeSystemNode::sendCurrentTwist()
     get_logger(),
     *get_clock(),
     2000,
-    "发送: vx=%.2f vy=%.2f wz=%.2f region=%u",
+    "发送: vx=%.2f vy=%.2f wz=%.2f",
     frame.linear_x,
     frame.linear_y,
-    frame.angular_z,
-    frame.region);
+    frame.angular_z);
 
   // dump发送帧(hex) - 只在前3次打印，之后每200次打印一次
   {

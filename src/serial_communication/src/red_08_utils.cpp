@@ -59,10 +59,8 @@ bool RefereeSystemNode::getRobotPosition(
   }
   catch(tf2::TransformException & ex)
   {
-    RCLCPP_WARN_THROTTLE(
+    RCLCPP_WARN(
       get_logger(),
-      *get_clock(),
-      3000,
       "TF查询失败: %s",
       ex.what());
 
